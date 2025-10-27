@@ -1,0 +1,116 @@
+### GET /api/users
+- Description: Get list of users
+- Query params: ?page=1&limit=20
+- Response:
+{
+  "data": [
+    { "id": 1, "name": "Alice", "email": "alice@example.com" }
+  ],
+  "meta": { "page": 1, "total": 10 }
+}# clone
+git clone https://github.com/yourname/angularjs-sql-integration.git
+cd angularjs-sql-integration
+
+# backend
+cd backend
+npm install
+cp .env.example .env   # set DB credentials
+npm run migrate        # run SQL migrations (if included)
+npm start
+
+# frontend
+cd ../frontend
+npm install
+# serve on port 4200 (or use simple http server)
+npm startDB_HOST=localhost
+DB_USER=root
+DB_PASS=yourpass
+DB_NAME=angularjs_demo
+PORT=3000
+JWT_SECRET=supersecretconst express = require('express');
+const mysql = require('mysql2/promise');
+const bodyParser = require('body-parser');
+const cors = require('cors');
+
+const app = express();
+app.use(cors());
+app.use(bodyParser.json());
+
+const pool = mysql.createPool({
+  host: process.env.DB_HOST || 'localhost',
+  user: process.env.DB_USER || 'root',
+  password: process.env.DB_PASS || '',
+  database: process.env.DB_NAME || 'angularjs_demo',
+  waitForConnections: true,
+  connectionLimit: 10,
+});
+
+app.get('/api/users', async (req, res) => {
+  try {
+    const [rows] = await pool.query('SELECT id, name, email FROM users ORDER BY id DESC LIMIT ?', [50]);
+    res.json({ data: rows });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+app.post('/api/users', async (req, res) => {
+  const { name, email } = req.body;
+  if (!name || !email) return res.status(400).json({ error: 'Missing fields' });
+  try {
+    const [result] = await pool.query('INSERT INTO users (name, email) VALUES (?, ?)', [name, email]);
+    res.status(201).json({ id: result.insertId, name, email });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+const port = process.env.PORT || 3000;
+app.listen(port, () => console.log(`API running on ${port}`));CREATE DATABASE IF NOT EXISTS angularjs_demo;
+USE angularjs_demo;
+
+CREATE TABLE IF NOT EXISTS users (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(150) NOT NULL UNIQUE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);<!-- index.html (partial) -->
+<script src="https://ajax.googleapis.com/ajax/libs/angularjs/1.8.2/angular.min.js"></script>
+<script>
+angular.module('app', [])
+  .service('UserService', function($http) {
+    const api = 'http://localhost:3000/api';
+    this.list = () => $http.get(`${api}/users`);
+    this.create = (user) => $http.post(`${api}/users`, user);
+  })
+  .controller('MainCtrl', function($scope, UserService) {
+    $scope.users = [];
+    $scope.newUser = { name: '', email: '' };
+
+    $scope.loadUsers = function() {
+      UserService.list().then(res => $scope.users = res.data.data);
+    };
+
+    $scope.addUser = function() {
+      if (!$scope.newUser.name || !$scope.newUser.email) return alert('Fill fields');
+      UserService.create($scope.newUser).then(() => {
+        $scope.newUser = { name: '', email: '' };
+        $scope.loadUsers();
+      });
+    };
+
+    $scope.loadUsers();
+  });
+</script>
+
+<body ng-app="app" ng-controller="MainCtrl">
+  <h1>Users</h1>
+  <ul><li ng-repeat="u in users">{{u.name}} — {{u.email}}</li></ul>
+
+  <h3>Add User</h3>
+  <input ng-model="newUser.name" placeholder="Name" />
+  <input ng-model="newUser.email" placeholder="Email" />
+  <button ng-click="addUser()">Add</button>
+</body>
